@@ -139,9 +139,13 @@ protected:
     }
 
     void onNanoDisplay() override {
+        const float scale = getScaleFactor() > 0.1f ? getScaleFactor() : 1.0f;
         const ThemePalette& th = kThemes[fTheme];
         const int inst = static_cast<int>(clampf(std::round(fParams[kParamInstrument]), 0.f, 5.f));
         const bool isReed = (inst >= 3);
+
+        save();
+        if (scale != 1.0f) this->scale(scale);
 
         beginPath(); rect(0, 0, 960, 540);
         fillColor(th.bg.r, th.bg.g, th.bg.b, 255); fill();
@@ -153,7 +157,7 @@ protected:
         drawText("NOISE", 78, 33, 1.85f, th.ink, -1, 1.6f);
         drawText("MU6IX", 78, 51, 1.85f, th.ink, -1, 1.6f);
         drawText("N6 NAADHAM", 425, 29, 2.35f, th.ink, 0, 2.0f);
-        drawText("V1.0.0", 522, 31, 1.35f, th.inkSoft, -1, 1.3f);
+        drawText("V1.0.1", 522, 31, 1.35f, th.inkSoft, -1, 1.3f);
 
         drawButton(fBtnFlutes, "FLUTES", !isReed, th);
         drawButton(fBtnNadaswaram, "NADASWARAM", isReed, th);
@@ -174,6 +178,10 @@ protected:
         drawFluteSketch(265, 134, !isReed, th);
         drawNadaswaramSketch(385, 188, isReed, th);
         for (int i = 0; i < kInstCount; ++i) drawButton(fInstTabRects[i], kInstTabs[i], (i == inst), th);
+
+        // Active Instrument & Mode Badge inside Stage
+        drawText(isReed ? "MODE: CONICAL REED" : "MODE: AIR-JET FLUTE", 42, 94, 1.2f, th.accent, -1, 1.2f);
+        drawText(kInstNames[inst], 922, 94, 1.2f, th.ink, 1, 1.2f);
 
         // 4 Control Modules
         drawSketchBox(24,  282, 220, 140, 5.f, th.panel, th.ink, 1.5f, true);
@@ -202,12 +210,14 @@ protected:
         drawWheel(fWheelPitch, 0.5f, "PITCH", th);
         drawWheel(fWheelMod, fParams[kParamModWheel], "MOD", th);
         drawKeyboard(126, 434, 810, 84, th);
+
+        restore();
     }
 
     bool onMouse(const MouseEvent& ev) override {
-        if (ev.button != 1) return false;
-        const float mx = static_cast<float>(ev.pos.getX());
-        const float my = static_cast<float>(ev.pos.getY());
+        const float scale = getScaleFactor() > 0.1f ? getScaleFactor() : 1.0f;
+        const float mx = static_cast<float>(ev.pos.getX()) / scale;
+        const float my = static_cast<float>(ev.pos.getY()) / scale;
 
         if (!ev.press) {
             if (fDragKnob >= 0) { editParameter(fKnobs[fDragKnob].paramIdx, false); fDragKnob = -1; }
@@ -216,8 +226,8 @@ protected:
             return true;
         }
 
-        if (fBtnFlutes.contains(mx, my)) { if (fParams[kParamInstrument] >= 3.f) selectInstrument(0); return true; }
-        if (fBtnNadaswaram.contains(mx, my)) { if (fParams[kParamInstrument] < 3.f) selectInstrument(3); return true; }
+        if (fBtnFlutes.contains(mx, my)) { selectInstrument(0); return true; }
+        if (fBtnNadaswaram.contains(mx, my)) { selectInstrument(3); return true; }
         if (fBtnPresetPrev.contains(mx, my)) { selectInstrument((static_cast<int>(std::round(fParams[kParamInstrument])) + kInstCount - 1) % kInstCount); return true; }
         if (fBtnPresetNext.contains(mx, my)) { selectInstrument((static_cast<int>(std::round(fParams[kParamInstrument])) + 1) % kInstCount); return true; }
         if (fBtnTheme.contains(mx, my)) { fTheme = (fTheme + 1) % 4; repaint(); return true; }
@@ -238,7 +248,7 @@ protected:
 
         for (int i = 0; i < kKnobCount; ++i) {
             const float dx = mx - fKnobs[i].cx, dy = my - fKnobs[i].cy;
-            if (dx * dx + dy * dy <= (fKnobs[i].r + 8.f) * (fKnobs[i].r + 8.f)) {
+            if (dx * dx + dy * dy <= (fKnobs[i].r + 9.f) * (fKnobs[i].r + 9.f)) {
                 fDragKnob = i; fDragStartY = my; fDragStartVal = fParams[fKnobs[i].paramIdx];
                 editParameter(fKnobs[i].paramIdx, true);
                 return true;
@@ -251,7 +261,8 @@ protected:
     }
 
     bool onMotion(const MotionEvent& ev) override {
-        const float my = static_cast<float>(ev.pos.getY());
+        const float scale = getScaleFactor() > 0.1f ? getScaleFactor() : 1.0f;
+        const float my = static_cast<float>(ev.pos.getY()) / scale;
         if (fDragKnob >= 0) {
             const KnobDef& k = fKnobs[fDragKnob];
             float nv = clampf(fDragStartVal + ((fDragStartY - my) / 130.f) * (k.maxVal - k.minVal), k.minVal, k.maxVal);
@@ -268,12 +279,13 @@ protected:
     }
 
     bool onScroll(const ScrollEvent& ev) override {
-        const float mx = static_cast<float>(ev.pos.getX()), my = static_cast<float>(ev.pos.getY());
+        const float scale = getScaleFactor() > 0.1f ? getScaleFactor() : 1.0f;
+        const float mx = static_cast<float>(ev.pos.getX()) / scale, my = static_cast<float>(ev.pos.getY()) / scale;
         const float step = (ev.delta.getY() > 0.0) ? 0.05f : -0.05f;
         for (int i = 0; i < kKnobCount; ++i) {
             const KnobDef& k = fKnobs[i];
             const float dx = mx - k.cx, dy = my - k.cy;
-            if (dx * dx + dy * dy <= (k.r + 8.f) * (k.r + 8.f)) {
+            if (dx * dx + dy * dy <= (k.r + 9.f) * (k.r + 9.f)) {
                 float nv = fParams[k.paramIdx] + (k.isDiscrete ? (step > 0 ? 1.f : -1.f) : step * (k.maxVal - k.minVal));
                 nv = clampf(nv, k.minVal, k.maxVal);
                 if (k.isDiscrete) nv = std::round(nv);
@@ -312,10 +324,17 @@ private:
         fWheelPitch   = { 30,  434, 32, 68 }; fWheelMod   = { 76,  434, 32, 68 };
     }
 
-    void selectInstrument(int idx) { setParamFromUI(kParamInstrument, static_cast<float>(idx)); }
+    void selectInstrument(int idx) {
+        idx = static_cast<int>(clampf(static_cast<float>(idx), 0.f, static_cast<float>(kInstCount - 1)));
+        setParamFromUI(kParamInstrument, static_cast<float>(idx));
+    }
 
     void setParamFromUI(int idx, float val) {
-        fParams[idx] = val; editParameter(idx, true); setParameterValue(idx, val); editParameter(idx, false); repaint();
+        fParams[idx] = val;
+        editParameter(idx, true);
+        setParameterValue(idx, val);
+        editParameter(idx, false);
+        repaint();
     }
 
     void drawText(const char* txt, float x, float y, float scale, RGB col, int align, float sw) {
@@ -350,9 +369,9 @@ private:
     }
 
     void drawButton(const RectF& r, const char* label, bool active, const ThemePalette& th) {
-        if (active) { beginPath(); roundedRect(r.x, r.y, r.w, r.h, 3.5f); fillColor(th.accent.r, th.accent.g, th.accent.b, 58); fill(); }
-        drawSketchBox(r.x, r.y, r.w, r.h, 3.5f, th.panel, active ? th.accent : th.ink, active ? 1.9f : 1.3f, false);
-        drawText(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, 1.32f, active ? th.ink : th.inkSoft, 0, active ? 1.5f : 1.2f);
+        if (active) { beginPath(); roundedRect(r.x, r.y, r.w, r.h, 3.5f); fillColor(th.accent.r, th.accent.g, th.accent.b, 95); fill(); }
+        drawSketchBox(r.x, r.y, r.w, r.h, 3.5f, th.panel, active ? th.accent : th.ink, active ? 2.1f : 1.3f, false);
+        drawText(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, 1.32f, active ? th.ink : th.inkSoft, 0, active ? 1.6f : 1.2f);
     }
 
     void drawToggle(const RectF& r, const char* label, bool on, const ThemePalette& th) {
