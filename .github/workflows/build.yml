@@ -22,30 +22,45 @@ jobs:
       - name: Checkout N6 NAADHAM
         uses: actions/checkout@v4
 
+      - name: Setup MSYS2 MinGW64 (Windows)
+        if: matrix.os_name == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-pkgconf
+
       - name: Fetch DPF (Zero-JUCE Framework)
         shell: bash
         run: |
           git clone --depth 1 --recursive https://github.com/DISTRHO/DPF.git dpf
 
-      - name: Configure CMake
-        shell: bash
+      - name: Configure and Build Windows VST3
+        if: matrix.os_name == 'Windows'
+        shell: msys2 {0}
         run: |
-          if [ "${{ matrix.os_name }}" = "macOS" ]; then
-            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-          else
-            cmake -B build -DCMAKE_BUILD_TYPE=Release
-          fi
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
 
-      - name: Build VST3 Plugin
+      - name: Configure and Build macOS VST3
+        if: matrix.os_name == 'macOS'
         shell: bash
         run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           cmake --build build --config Release --parallel
 
       - name: Collect VST3 Bundle
         shell: bash
         run: |
           mkdir -p dist
-          FOUND=$(find build -maxdepth 5 -name "*.vst3" | head -n 1)
+          FOUND=$(find build/bin -maxdepth 2 -name "*.vst3" 2>/dev/null | head -n 1)
+          if [ -z "$FOUND" ]; then
+            FOUND=$(find build -maxdepth 4 -name "*.vst3" | head -n 1)
+          fi
           echo "Found VST3: $FOUND"
           cp -R "$FOUND" dist/
 
@@ -54,4 +69,3 @@ jobs:
         with:
           name: N6-NAADHAM-v1.0.0-${{ matrix.os_name }}-VST3
           path: dist/*.vst3
-      
