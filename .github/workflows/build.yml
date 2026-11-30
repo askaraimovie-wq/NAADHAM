@@ -1,0 +1,57 @@
+name: Build N6 NAADHAM VST3
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build ${{ matrix.os_name }} VST3
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: Windows
+            runner: windows-latest
+          - os_name: macOS
+            runner: macos-latest
+
+    steps:
+      - name: Checkout N6 NAADHAM
+        uses: actions/checkout@v4
+
+      - name: Fetch DPF (Zero-JUCE Framework)
+        shell: bash
+        run: |
+          git clone --depth 1 --recursive https://github.com/DISTRHO/DPF.git dpf
+
+      - name: Configure CMake
+        shell: bash
+        run: |
+          if [ "${{ matrix.os_name }}" = "macOS" ]; then
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          else
+            cmake -B build -DCMAKE_BUILD_TYPE=Release
+          fi
+
+      - name: Build VST3 Plugin
+        shell: bash
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Collect VST3 Bundle
+        shell: bash
+        run: |
+          mkdir -p dist
+          FOUND=$(find build -maxdepth 5 -name "*.vst3" | head -n 1)
+          echo "Found VST3: $FOUND"
+          cp -R "$FOUND" dist/
+
+      - name: Upload N6 NAADHAM v1.0.0 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: N6-NAADHAM-v1.0.0-${{ matrix.os_name }}-VST3
+          path: dist/*.vst3
+      
