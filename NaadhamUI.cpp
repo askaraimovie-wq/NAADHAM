@@ -403,4 +403,127 @@ private:
             const float px = x + 3.f + t * (w - 6.f), py = y + h - 4.f - amp * (h - 8.f);
             if (i == 0) moveTo(px, py); else lineTo(px, py);
         }
-        strokeColor(th.accent.r, th.accent.g, th.acce
+        strokeColor(th.accent.r, th.accent.g, th.accent.b, 235); strokeWidth(2.0f); stroke();
+    }
+
+    void drawLiveWaveform(float x, float cy, float w, const ThemePalette& th) {
+        const float level = fParams[kParamAudioLevel];
+        const float idleAmt = (fParams[kParamOttuOn] >= 0.5f) ? 4.f : 1.5f;
+        beginPath();
+        for (int i = 0; i < 64; ++i) {
+            const float t = static_cast<float>(i) / 63.f;
+            const float hist = fWaveHist[(fWaveIdx + i) & 63];
+            const float wave = std::sin(t * 28.f + fAnimPhase) * (hist * 46.f + level * 14.f + idleAmt) * std::sin(t * kPi);
+            if (i == 0) moveTo(x + t * w, cy + wave); else lineTo(x + t * w, cy + wave);
+        }
+        strokeColor(th.inkSoft.r, th.inkSoft.g, th.inkSoft.b, 120); strokeWidth(1.3f); stroke();
+    }
+
+    void drawFluteSketch(float x, float y, bool hi, const ThemePalette& th) {
+        const RGB col = hi ? th.ink : th.inkSoft;
+        const int a = hi ? 240 : 120;
+        const float len = 340.f;
+        beginPath(); moveTo(x, y + 12.f); lineTo(x + len, y - 16.f); lineTo(x + len + 2.f, y - 2.f); lineTo(x + 2.f, y + 26.f); closePath();
+        fillColor(th.bg.r, th.bg.g, th.bg.b, hi ? 235 : 150); fill();
+        strokeColor(col.r, col.g, col.b, a); strokeWidth(hi ? 2.0f : 1.2f); stroke();
+
+        const float binds[3] = { 28.f, 255.f, 320.f };
+        for (int b = 0; b < 3; ++b) {
+            const float bx = x + binds[b], by = y + 12.f - (binds[b] / len) * 28.f;
+            beginPath(); moveTo(bx, by); lineTo(bx + 2.f, by + 14.f);
+            strokeColor(th.accent.r, th.accent.g, th.accent.b, a); strokeWidth(4.0f); stroke();
+        }
+        const float holes[8] = { 54.f, 118.f, 144.f, 170.f, 198.f, 224.f, 276.f, 300.f };
+        for (int h = 0; h < 8; ++h) {
+            beginPath(); circle(x + holes[h], y + 19.f - (holes[h] / len) * 28.f, h == 0 ? 4.2f : 3.3f);
+            fillColor(col.r, col.g, col.b, a); fill();
+        }
+    }
+
+    void drawNadaswaramSketch(float x, float y, bool hi, const ThemePalette& th) {
+        const RGB col = hi ? th.ink : th.inkSoft;
+        const int a = hi ? 245 : 125;
+        beginPath(); moveTo(x - 24.f, y + 15.f); lineTo(x + 6.f, y + 12.f);
+        strokeColor(th.accent.r, th.accent.g, th.accent.b, a); strokeWidth(2.6f); stroke();
+
+        beginPath();
+        moveTo(x + 6.f, y + 8.f); lineTo(x + 250.f, y - 22.f); lineTo(x + 312.f, y - 46.f);
+        lineTo(x + 324.f, y - 2.f); lineTo(x + 254.f, y - 4.f); lineTo(x + 8.f, y + 18.f); closePath();
+        fillColor(th.bg.r, th.bg.g, th.bg.b, hi ? 240 : 155); fill();
+        strokeColor(col.r, col.g, col.b, a); strokeWidth(hi ? 2.1f : 1.3f); stroke();
+
+        beginPath(); ellipse(x + 318.f, y - 24.f, 8.f, 23.f);
+        strokeColor(col.r, col.g, col.b, a); strokeWidth(hi ? 2.0f : 1.2f); stroke();
+
+        const float rings[2] = { 248.f, 286.f };
+        for (int r = 0; r < 2; ++r) {
+            beginPath(); moveTo(x + rings[r], y - 22.f - r * 12.f); lineTo(x + rings[r] + 4.f, y - 4.f + r * 2.f);
+            strokeColor(th.accent.r, th.accent.g, th.accent.b, a); strokeWidth(3.0f); stroke();
+        }
+        for (int h = 0; h < 7; ++h) {
+            beginPath(); circle(x + 68.f + h * 24.f, y + 6.f - h * 2.7f, 2.8f);
+            fillColor(col.r, col.g, col.b, a); fill();
+        }
+    }
+
+    void drawWheel(const RectF& r, float val, const char* label, const ThemePalette& th) {
+        drawSketchBox(r.x, r.y, r.w, r.h, 6.f, th.bg, th.ink, 1.5f, true);
+        const float barY = r.y + 8.f + (1.f - clampf(val, 0.f, 1.f)) * (r.h - 16.f);
+        beginPath(); roundedRect(r.x + 3.f, barY - 4.f, r.w - 6.f, 8.f, 2.f);
+        fillColor(th.accent.r, th.accent.g, th.accent.b, 220); fill();
+        drawText(label, r.x + r.w * 0.5f, r.y + r.h + 12.f, 1.15f, th.ink, 0, 1.2f);
+    }
+
+    void drawKeyboard(float x, float y, float w, float h, const ThemePalette& th) {
+        static const int kW[14] = { 0,2,4,5,7,9,11, 12,14,16,17,19,21,23 };
+        const float kw = w / 14.f;
+        for (int i = 0; i < 14; ++i) {
+            const bool act = (fActiveKeyNote == 48 + kW[i]);
+            beginPath(); rect(x + i * kw, y, kw, h);
+            if (act) fillColor(th.accent.r, th.accent.g, th.accent.b, 140);
+            else     fillColor(th.keyWhite.r, th.keyWhite.g, th.keyWhite.b, 255);
+            fill(); strokeColor(th.ink.r, th.ink.g, th.ink.b, 210); strokeWidth(1.3f); stroke();
+        }
+        static const int kBN[10] = { 49,51, 54,56,58, 61,63, 66,68,70 };
+        static const float kBP[10] = { 0.68f,1.68f, 3.68f,4.68f,5.68f, 7.68f,8.68f, 10.68f,11.68f,12.68f };
+        for (int i = 0; i < 10; ++i) {
+            const bool act = (fActiveKeyNote == kBN[i]);
+            beginPath(); roundedRect(x + kBP[i] * kw, y, kw * 0.62f, h * 0.60f, 2.f);
+            if (act) fillColor(th.accent.r, th.accent.g, th.accent.b, 235);
+            else     fillColor(th.keyBlack.r, th.keyBlack.g, th.keyBlack.b, 255);
+            fill(); strokeColor(th.ink.r, th.ink.g, th.ink.b, 230); strokeWidth(1.1f); stroke();
+        }
+    }
+
+    int hitTestKeyboard(float mx, float my, float x, float y, float w, float h) const {
+        if (mx < x || mx > x + w || my < y || my > y + h) return -1;
+        const float kw = w / 14.f;
+        static const int kBN[10] = { 49,51, 54,56,58, 61,63, 66,68,70 };
+        static const float kBP[10] = { 0.68f,1.68f, 3.68f,4.68f,5.68f, 7.68f,8.68f, 10.68f,11.68f,12.68f };
+        if (my <= y + h * 0.60f) {
+            for (int i = 0; i < 10; ++i) {
+                const float bx = x + kBP[i] * kw;
+                if (mx >= bx && mx <= bx + kw * 0.62f) return kBN[i];
+            }
+        }
+        static const int kW[14] = { 0,2,4,5,7,9,11, 12,14,16,17,19,21,23 };
+        const int idx = static_cast<int>((mx - x) / kw);
+        return (idx >= 0 && idx < 14) ? (48 + kW[idx]) : -1;
+    }
+
+    float fParams[kParamCount];
+    float fWaveHist[64];
+    int fWaveIdx = 0, fTheme = 0, fDragKnob = -1, fActiveKeyNote = -1;
+    float fAnimPhase = 0.f, fDragStartY = 0.f, fDragStartVal = 0.f;
+    bool fDragModWheel = false;
+
+    RectF fBtnFlutes, fBtnNadaswaram, fBtnPresetPrev, fBtnPresetNext, fBtnTheme;
+    RectF fInstTabRects[kInstCount], fToggleLegato, fToggleOttu, fWheelPitch, fWheelMod;
+    KnobDef fKnobs[kKnobCount];
+
+    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NaadhamUI)
+};
+
+UI* createUI() { return new NaadhamUI(); }
+
+END_NAMESPACE_DISTRHO
