@@ -7,49 +7,30 @@ START_NAMESPACE_DISTRHO
 namespace {
 
 static constexpr float kPi = 3.14159265358979323846f;
-
 struct RGB { int r, g, b; };
 
 struct ThemePalette {
     const char* name;
-    RGB bg;
-    RGB panel;
-    RGB ink;
-    RGB inkSoft;
-    RGB accent;
-    RGB keyWhite;
-    RGB keyBlack;
+    RGB bg, panel, ink, inkSoft, accent, keyWhite, keyBlack;
 };
 
 static constexpr ThemePalette kThemes[4] = {
-    // 0: PAPER SKETCH (Default)
-    { "PAPER SKETCH", {245, 239, 224}, {251, 247, 236}, {36, 33, 28},   {115, 108, 96},  {184, 138, 56}, {253, 250, 242}, {44, 40, 35} },
-    // 1: TEMPLE WOOD
-    { "TEMPLE WOOD",  {38, 27, 20},    {52, 38, 28},    {242, 228, 202},{166, 146, 118}, {214, 158, 68}, {235, 220, 195}, {30, 20, 15} },
-    // 2: DARK STUDIO
-    { "DARK STUDIO",  {20, 23, 28},    {30, 34, 42},    {232, 236, 242},{140, 148, 162}, {226, 168, 72}, {225, 230, 238}, {22, 25, 31} },
-    // 3: PALM LEAF
-    { "PALM LEAF",    {232, 221, 189}, {240, 231, 204}, {62, 42, 24},   {126, 98, 66},   {168, 58, 42},  {246, 239, 218}, {68, 46, 28} }
+    { "PAPER SKETCH", {245,239,224}, {251,247,236}, {36,33,28},    {115,108,96},  {184,138,56}, {253,250,242}, {44,40,35} },
+    { "TEMPLE WOOD",  {38,27,20},    {52,38,28},    {242,228,202}, {166,146,118}, {214,158,68}, {235,220,195}, {30,20,15} },
+    { "DARK STUDIO",  {20,23,28},    {30,34,42},    {232,236,242}, {140,148,162}, {226,168,72}, {225,230,238}, {22,25,31} },
+    { "PALM LEAF",    {232,221,189}, {240,231,204}, {62,42,24},    {126,98,66},   {168,58,42},  {246,239,218}, {68,46,28} }
 };
 
 static const char* kInstNames[kInstCount] = {
     "CARNATIC VENU", "BASS BANSURI", "TAMIL FOLK",
     "BARI NADASWARAM", "TIMIRI NADASWARAM", "ROYAL SHEHNAI"
 };
-
-static const char* kInstTabs[kInstCount] = {
-    "VENU", "BANSURI", "FOLK", "BARI", "TIMIRI", "SHEHNAI"
-};
-
-static const char* kShrutiNames[12] = {
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
-};
+static const char* kInstTabs[kInstCount] = { "VENU", "BANSURI", "FOLK", "BARI", "TIMIRI", "SHEHNAI" };
+static const char* kShrutiNames[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
 
 struct RectF {
     float x, y, w, h;
-    bool contains(float px, float py) const {
-        return px >= x && px <= (x + w) && py >= y && py <= (y + h);
-    }
+    bool contains(float px, float py) const { return px >= x && px <= (x + w) && py >= y && py <= (y + h); }
 };
 
 struct KnobDef {
@@ -60,12 +41,8 @@ struct KnobDef {
     float minVal, maxVal;
 };
 
-static inline float clampf(float v, float lo, float hi) {
-    return (v < lo) ? lo : ((v > hi) ? hi : v);
-}
+static inline float clampf(float v, float lo, float hi) { return (v < lo) ? lo : ((v > hi) ? hi : v); }
 
-// Built-in Architectural Vector Stroke Font (100% OS-independent, Paper-Sketch Aesthetic)
-// Coordinates on 0..4 (x) by 0..6 (y), -1 = pen up
 static const char* getGlyphStrokes(char c) {
     if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
     switch (c) {
@@ -121,10 +98,9 @@ static const char* getGlyphStrokes(char c) {
 
 class NaadhamUI : public UI {
 public:
-    NaadhamUI()
-        : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT)
-    {
-        for (int i = 0; i < kParamCount; ++i) fParams[i] = 0.f;
+    NaadhamUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
+        std::memset(fParams, 0, sizeof(fParams));
+        std::memset(fWaveHist, 0, sizeof(fWaveHist));
         fParams[kParamInstrument] = 3.f;
         fParams[kParamPressure]   = 0.78f;
         fParams[kParamChiffBuzz]  = 0.52f;
@@ -135,12 +111,9 @@ public:
         fParams[kParamLegato]     = 1.0f;
         fParams[kParamResonance]  = 0.72f;
         fParams[kParamWarmth]     = 0.48f;
-        fParams[kParamOttuOn]     = 0.0f;
-        fParams[kParamShruti]     = 0.0f;
         fParams[kParamHall]       = 0.42f;
         fParams[kParamMix]        = 0.78f;
         fParams[kParamModWheel]   = 0.85f;
-        std::memset(fWaveHist, 0, sizeof(fWaveHist));
         initLayout();
     }
 
@@ -156,18 +129,13 @@ protected:
     }
 
     void programLoaded(uint32_t index) override {
-        if (index < kInstCount) {
-            fParams[kParamInstrument] = static_cast<float>(index);
-            repaint();
-        }
+        if (index < kInstCount) { fParams[kParamInstrument] = static_cast<float>(index); repaint(); }
     }
 
     void uiIdle() override {
         fAnimPhase += 0.14f;
         if (fAnimPhase > 1000.f) fAnimPhase -= 1000.f;
-        if (fParams[kParamAudioLevel] > 0.005f || fParams[kParamOttuOn] > 0.5f) {
-            repaint();
-        }
+        if (fParams[kParamAudioLevel] > 0.005f || fParams[kParamOttuOn] > 0.5f) repaint();
     }
 
     void onNanoDisplay() override {
@@ -175,29 +143,21 @@ protected:
         const int inst = static_cast<int>(clampf(std::round(fParams[kParamInstrument]), 0.f, 5.f));
         const bool isReed = (inst >= 3);
 
-        // Background + Outer Frame
-        beginPath();
-        rect(0, 0, 960, 540);
-        fillColor(th.bg.r, th.bg.g, th.bg.b, 255);
-        fill();
-
+        beginPath(); rect(0, 0, 960, 540);
+        fillColor(th.bg.r, th.bg.g, th.bg.b, 255); fill();
         drawSketchBox(10, 10, 940, 520, 6.f, th.panel, th.ink, 2.0f, false);
 
-        // === 1. HEADER BAR ===
-        // N6 Square Badge
+        // Header
         drawSketchBox(24, 20, 44, 42, 4.f, th.panel, th.ink, 1.8f, true);
         drawText("N6", 46, 41, 2.6f, th.ink, 0, 2.0f);
         drawText("NOISE", 78, 33, 1.85f, th.ink, -1, 1.6f);
         drawText("MU6IX", 78, 51, 1.85f, th.ink, -1, 1.6f);
-
-        // Center Title + Mode Buttons
         drawText("N6 NAADHAM", 425, 29, 2.35f, th.ink, 0, 2.0f);
         drawText("V1.0.0", 522, 31, 1.35f, th.inkSoft, -1, 1.3f);
 
         drawButton(fBtnFlutes, "FLUTES", !isReed, th);
         drawButton(fBtnNadaswaram, "NADASWARAM", isReed, th);
 
-        // Right Preset + Theme Controls
         drawSketchBox(688, 22, 248, 22, 4.f, th.panel, th.ink, 1.4f, true);
         drawText("<", 701, 33, 1.4f, th.ink, 0, 1.5f);
         drawText(kInstNames[inst], 812, 33, 1.35f, th.ink, 0, 1.4f);
@@ -205,58 +165,40 @@ protected:
 
         drawText("THEME:", 728, 56, 1.25f, th.inkSoft, -1, 1.2f);
         drawText(th.name, 796, 56, 1.3f, th.accent, -1, 1.4f);
-        beginPath();
-        moveTo(796, 63); lineTo(925, 63);
-        strokeColor(th.accent.r, th.accent.g, th.accent.b, 200);
-        strokeWidth(1.2f);
-        stroke();
+        beginPath(); moveTo(796, 63); lineTo(925, 63);
+        strokeColor(th.accent.r, th.accent.g, th.accent.b, 200); strokeWidth(1.2f); stroke();
 
-        // === 2. CENTRAL VISUAL STAGE ===
+        // Central Visual Stage
         drawSketchBox(24, 76, 912, 194, 5.f, th.panel, th.ink, 1.6f, true);
-
-        // Live Acoustic Breath / Audio Waveform
         drawLiveWaveform(40, 166, 880, th);
-
-        // Sketched Flute & Nadaswaram Illustrations
         drawFluteSketch(265, 134, !isReed, th);
         drawNadaswaramSketch(385, 188, isReed, th);
+        for (int i = 0; i < kInstCount; ++i) drawButton(fInstTabRects[i], kInstTabs[i], (i == inst), th);
 
-        // 6 Instrument Quick Tabs at bottom of stage
-        for (int i = 0; i < kInstCount; ++i) {
-            drawButton(fInstTabRects[i], kInstTabs[i], (i == inst), th);
-        }
-
-        // === 3. FOUR CONTROL MODULES ===
+        // 4 Control Modules
         drawSketchBox(24,  282, 220, 140, 5.f, th.panel, th.ink, 1.5f, true);
         drawText("BREATH & REED", 134, 298, 1.55f, th.ink, 0, 1.5f);
-
         drawSketchBox(254, 282, 232, 140, 5.f, th.panel, th.ink, 1.5f, true);
         drawText("GAMAKAM", 370, 298, 1.55f, th.ink, 0, 1.5f);
-
         drawSketchBox(496, 282, 214, 140, 5.f, th.panel, th.ink, 1.5f, true);
         drawText("WOOD BODY", 603, 298, 1.55f, th.ink, 0, 1.5f);
-
         drawSketchBox(720, 282, 216, 140, 5.f, th.panel, th.ink, 1.5f, true);
         drawText("OTTU & SPACE", 828, 298, 1.55f, th.ink, 0, 1.5f);
 
-        // Formant EQ Curve inside WOOD BODY
         drawFormantCurve(508, 322, 74, 56, isReed, th);
         drawText("FORMANT", 545, 396, 1.15f, th.inkSoft, 0, 1.1f);
 
-        // Draw All Rotary Knobs
         for (int i = 0; i < kKnobCount; ++i) {
             const KnobDef& k = fKnobs[i];
-            const char* lbl = k.label;
-            if (k.paramIdx == kParamChiffBuzz) lbl = isReed ? "BUZZ" : "CHIFF";
+            const char* lbl = (k.paramIdx == kParamChiffBuzz) ? (isReed ? "BUZZ" : "CHIFF") : k.label;
             const float norm = (fParams[k.paramIdx] - k.minVal) / (k.maxVal - k.minVal);
             drawKnob(k.cx, k.cy, k.r, clampf(norm, 0.f, 1.f), lbl, k.paramIdx == kParamShruti, th);
         }
 
-        // Legato & Ottu Toggle Switches
         drawToggle(fToggleLegato, "LEGATO", fParams[kParamLegato] >= 0.5f, th);
         drawToggle(fToggleOttu,   "OTTU",   fParams[kParamOttuOn] >= 0.5f, th);
 
-        // === 4. BOTTOM PERFORMANCE STRIP (Pitch / Mod Wheels + 2-Octave Keyboard) ===
+        // Bottom Strip
         drawWheel(fWheelPitch, 0.5f, "PITCH", th);
         drawWheel(fWheelMod, fParams[kParamModWheel], "MOD", th);
         drawKeyboard(126, 434, 810, 84, th);
@@ -268,104 +210,43 @@ protected:
         const float my = static_cast<float>(ev.pos.getY());
 
         if (!ev.press) {
-            if (fDragKnob >= 0) {
-                editParameter(fKnobs[fDragKnob].paramIdx, false);
-                fDragKnob = -1;
-            }
-            if (fDragModWheel) {
-                editParameter(kParamModWheel, false);
-                fDragModWheel = false;
-            }
-            if (fActiveKeyNote >= 0) {
-                sendNote(0, static_cast<uint8_t>(fActiveKeyNote), 0);
-                fActiveKeyNote = -1;
-                repaint();
-            }
+            if (fDragKnob >= 0) { editParameter(fKnobs[fDragKnob].paramIdx, false); fDragKnob = -1; }
+            if (fDragModWheel) { editParameter(kParamModWheel, false); fDragModWheel = false; }
+            if (fActiveKeyNote >= 0) { sendNote(0, static_cast<uint8_t>(fActiveKeyNote), 0); fActiveKeyNote = -1; repaint(); }
             return true;
         }
 
-        // Mode Switch Buttons
-        if (fBtnFlutes.contains(mx, my)) {
-            if (fParams[kParamInstrument] >= 3.f) selectInstrument(0);
-            return true;
-        }
-        if (fBtnNadaswaram.contains(mx, my)) {
-            if (fParams[kParamInstrument] < 3.f) selectInstrument(3);
-            return true;
-        }
+        if (fBtnFlutes.contains(mx, my)) { if (fParams[kParamInstrument] >= 3.f) selectInstrument(0); return true; }
+        if (fBtnNadaswaram.contains(mx, my)) { if (fParams[kParamInstrument] < 3.f) selectInstrument(3); return true; }
+        if (fBtnPresetPrev.contains(mx, my)) { selectInstrument((static_cast<int>(std::round(fParams[kParamInstrument])) + kInstCount - 1) % kInstCount); return true; }
+        if (fBtnPresetNext.contains(mx, my)) { selectInstrument((static_cast<int>(std::round(fParams[kParamInstrument])) + 1) % kInstCount); return true; }
+        if (fBtnTheme.contains(mx, my)) { fTheme = (fTheme + 1) % 4; repaint(); return true; }
 
-        // Preset Prev / Next Arrows
-        if (fBtnPresetPrev.contains(mx, my)) {
-            int cur = static_cast<int>(std::round(fParams[kParamInstrument]));
-            selectInstrument((cur + kInstCount - 1) % kInstCount);
-            return true;
-        }
-        if (fBtnPresetNext.contains(mx, my)) {
-            int cur = static_cast<int>(std::round(fParams[kParamInstrument]));
-            selectInstrument((cur + 1) % kInstCount);
-            return true;
-        }
-
-        // Theme Switcher
-        if (fBtnTheme.contains(mx, my)) {
-            fTheme = (fTheme + 1) % 4;
-            repaint();
-            return true;
-        }
-
-        // 6 Instrument Quick Tabs
         for (int i = 0; i < kInstCount; ++i) {
-            if (fInstTabRects[i].contains(mx, my)) {
-                selectInstrument(i);
-                return true;
-            }
+            if (fInstTabRects[i].contains(mx, my)) { selectInstrument(i); return true; }
         }
+        if (fToggleLegato.contains(mx, my)) { setParamFromUI(kParamLegato, fParams[kParamLegato] >= 0.5f ? 0.f : 1.f); return true; }
+        if (fToggleOttu.contains(mx, my)) { setParamFromUI(kParamOttuOn, fParams[kParamOttuOn] >= 0.5f ? 0.f : 1.f); return true; }
 
-        // Toggles
-        if (fToggleLegato.contains(mx, my)) {
-            const float nv = (fParams[kParamLegato] >= 0.5f) ? 0.f : 1.f;
-            setParamFromUI(kParamLegato, nv);
-            return true;
-        }
-        if (fToggleOttu.contains(mx, my)) {
-            const float nv = (fParams[kParamOttuOn] >= 0.5f) ? 0.f : 1.f;
-            setParamFromUI(kParamOttuOn, nv);
-            return true;
-        }
-
-        // Mod Wheel Drag
         if (fWheelMod.contains(mx, my)) {
             fDragModWheel = true;
             editParameter(kParamModWheel, true);
             const float nv = clampf(1.f - (my - fWheelMod.y) / fWheelMod.h, 0.f, 1.f);
-            fParams[kParamModWheel] = nv;
-            setParameterValue(kParamModWheel, nv);
-            repaint();
+            fParams[kParamModWheel] = nv; setParameterValue(kParamModWheel, nv); repaint();
             return true;
         }
 
-        // Knobs Hit Test
         for (int i = 0; i < kKnobCount; ++i) {
-            const float dx = mx - fKnobs[i].cx;
-            const float dy = my - fKnobs[i].cy;
+            const float dx = mx - fKnobs[i].cx, dy = my - fKnobs[i].cy;
             if (dx * dx + dy * dy <= (fKnobs[i].r + 8.f) * (fKnobs[i].r + 8.f)) {
-                fDragKnob = i;
-                fDragStartY = my;
-                fDragStartVal = fParams[fKnobs[i].paramIdx];
+                fDragKnob = i; fDragStartY = my; fDragStartVal = fParams[fKnobs[i].paramIdx];
                 editParameter(fKnobs[i].paramIdx, true);
                 return true;
             }
         }
 
-        // Playable 2-Octave Keyboard (C3 = 48 .. B4 = 71)
         const int note = hitTestKeyboard(mx, my, 126, 434, 810, 84);
-        if (note >= 0) {
-            fActiveKeyNote = note;
-            sendNote(0, static_cast<uint8_t>(note), 104);
-            repaint();
-            return true;
-        }
-
+        if (note >= 0) { fActiveKeyNote = note; sendNote(0, static_cast<uint8_t>(note), 104); repaint(); return true; }
         return false;
     }
 
@@ -373,32 +254,25 @@ protected:
         const float my = static_cast<float>(ev.pos.getY());
         if (fDragKnob >= 0) {
             const KnobDef& k = fKnobs[fDragKnob];
-            const float delta = (fDragStartY - my) / 130.f;
-            float nv = clampf(fDragStartVal + delta * (k.maxVal - k.minVal), k.minVal, k.maxVal);
+            float nv = clampf(fDragStartVal + ((fDragStartY - my) / 130.f) * (k.maxVal - k.minVal), k.minVal, k.maxVal);
             if (k.isDiscrete) nv = std::round(nv);
-            fParams[k.paramIdx] = nv;
-            setParameterValue(k.paramIdx, nv);
-            repaint();
+            fParams[k.paramIdx] = nv; setParameterValue(k.paramIdx, nv); repaint();
             return true;
         }
         if (fDragModWheel) {
             const float nv = clampf(1.f - (my - fWheelMod.y) / fWheelMod.h, 0.f, 1.f);
-            fParams[kParamModWheel] = nv;
-            setParameterValue(kParamModWheel, nv);
-            repaint();
+            fParams[kParamModWheel] = nv; setParameterValue(kParamModWheel, nv); repaint();
             return true;
         }
         return false;
     }
 
     bool onScroll(const ScrollEvent& ev) override {
-        const float mx = static_cast<float>(ev.pos.getX());
-        const float my = static_cast<float>(ev.pos.getY());
+        const float mx = static_cast<float>(ev.pos.getX()), my = static_cast<float>(ev.pos.getY());
         const float step = (ev.delta.getY() > 0.0) ? 0.05f : -0.05f;
         for (int i = 0; i < kKnobCount; ++i) {
             const KnobDef& k = fKnobs[i];
-            const float dx = mx - k.cx;
-            const float dy = my - k.cy;
+            const float dx = mx - k.cx, dy = my - k.cy;
             if (dx * dx + dy * dy <= (k.r + 8.f) * (k.r + 8.f)) {
                 float nv = fParams[k.paramIdx] + (k.isDiscrete ? (step > 0 ? 1.f : -1.f) : step * (k.maxVal - k.minVal));
                 nv = clampf(nv, k.minVal, k.maxVal);
@@ -414,80 +288,69 @@ private:
     static constexpr int kKnobCount = 11;
 
     void initLayout() {
-        fBtnFlutes     = { 344, 42, 108, 22 };
-        fBtnNadaswaram = { 462, 42, 128, 22 };
-        fBtnPresetPrev = { 688, 22, 30, 22 };
-        fBtnPresetNext = { 906, 22, 30, 22 };
-        fBtnTheme      = { 720, 46, 214, 22 };
+        fBtnFlutes = { 344, 42, 108, 22 }; fBtnNadaswaram = { 462, 42, 128, 22 };
+        fBtnPresetPrev = { 688, 22, 30, 22 }; fBtnPresetNext = { 906, 22, 30, 22 };
+        fBtnTheme = { 720, 46, 214, 22 };
 
         const float tabW = 86.f, tabGap = 6.f;
         const float startX = 480.f - (kInstCount * tabW + (kInstCount - 1) * tabGap) * 0.5f;
-        for (int i = 0; i < kInstCount; ++i) {
-            fInstTabRects[i] = { startX + i * (tabW + tabGap), 238.f, tabW, 24.f };
-        }
+        for (int i = 0; i < kInstCount; ++i) fInstTabRects[i] = { startX + i * (tabW + tabGap), 238.f, tabW, 24.f };
 
-        // Knobs: 3 in Breath&Reed, 3 in Gamakam, 2 in WoodBody, 3 in Ottu&Space
         fKnobs[0]  = { kParamPressure,  64,  352, 22, "PRESSURE", false, 0.f, 1.f };
         fKnobs[1]  = { kParamChiffBuzz, 134, 352, 22, "CHIFF",    false, 0.f, 1.f };
         fKnobs[2]  = { kParamOverblow,  204, 352, 22, "OVERBLOW", false, 0.f, 1.f };
-
         fKnobs[3]  = { kParamJaaru,     292, 352, 22, "JAARU",    false, 0.f, 1.f };
         fKnobs[4]  = { kParamKampita,   354, 352, 22, "KAMPITA",  false, 0.f, 1.f };
         fKnobs[5]  = { kParamGlide,     414, 352, 22, "GLIDE",    false, 0.f, 1.f };
-
         fKnobs[6]  = { kParamResonance, 616, 352, 21, "RESON",    false, 0.f, 1.f };
         fKnobs[7]  = { kParamWarmth,    676, 352, 21, "WARMTH",   false, 0.f, 1.f };
-
         fKnobs[8]  = { kParamShruti,    796, 352, 20, "SHRUTI",   true,  0.f, 11.f };
         fKnobs[9]  = { kParamHall,      850, 352, 20, "HALL",     false, 0.f, 1.f };
         fKnobs[10] = { kParamMix,       904, 352, 20, "MIX",      false, 0.f, 1.f };
 
-        fToggleLegato = { 454, 336, 20, 34 };
-        fToggleOttu   = { 736, 336, 20, 34 };
-
-        fWheelPitch = { 30, 434, 32, 68 };
-        fWheelMod   = { 76, 434, 32, 68 };
+        fToggleLegato = { 454, 336, 20, 34 }; fToggleOttu = { 736, 336, 20, 34 };
+        fWheelPitch   = { 30,  434, 32, 68 }; fWheelMod   = { 76,  434, 32, 68 };
     }
 
-    void selectInstrument(int idx) {
-        setParamFromUI(kParamInstrument, static_cast<float>(idx));
-    }
+    void selectInstrument(int idx) { setParamFromUI(kParamInstrument, static_cast<float>(idx)); }
 
     void setParamFromUI(int idx, float val) {
-        fParams[idx] = val;
-        editParameter(idx, true);
-        setParameterValue(idx, val);
-        editParameter(idx, false);
-        repaint();
+        fParams[idx] = val; editParameter(idx, true); setParameterValue(idx, val); editParameter(idx, false); repaint();
+    }
+
+    void drawText(const char* txt, float x, float y, float scale, RGB col, int align, float sw) {
+        const size_t len = std::strlen(txt);
+        const float step = 6.0f * scale;
+        const float totalW = (len > 0) ? (static_cast<float>(len) * step - 2.0f * scale) : 0.f;
+        float cx = x - (align == 0 ? totalW * 0.5f : (align == 1 ? totalW : 0.f));
+        const float cy = y - 3.0f * scale;
+        strokeColor(col.r, col.g, col.b, 240); strokeWidth(sw);
+        for (size_t i = 0; i < len; ++i) {
+            const char* s = getGlyphStrokes(txt[i]);
+            bool penDown = false;
+            beginPath();
+            while (*s) {
+                if (*s == '|') { penDown = false; ++s; }
+                else if (*s >= '0' && *s <= '9' && s[1] >= '0' && s[1] <= '9') {
+                    const float gx = cx + static_cast<float>(s[0] - '0') * scale;
+                    const float gy = cy + static_cast<float>(s[1] - '0') * scale;
+                    if (!penDown) { moveTo(gx, gy); penDown = true; } else lineTo(gx, gy);
+                    s += 2;
+                } else ++s;
+            }
+            stroke();
+            cx += step;
+        }
     }
 
     void drawSketchBox(float x, float y, float w, float h, float r, RGB fillC, RGB inkC, float sw, bool doFill) {
-        if (doFill) {
-            beginPath();
-            roundedRect(x, y, w, h, r);
-            fillColor(fillC.r, fillC.g, fillC.b, 255);
-            fill();
-        }
-        beginPath();
-        roundedRect(x, y, w, h, r);
-        strokeColor(inkC.r, inkC.g, inkC.b, 225);
-        strokeWidth(sw);
-        stroke();
-        // Subtle second hand-drawn ink pass
-        beginPath();
-        roundedRect(x + 0.8f, y + 0.6f, w - 1.2f, h - 1.0f, r);
-        strokeColor(inkC.r, inkC.g, inkC.b, 70);
-        strokeWidth(0.9f);
-        stroke();
+        if (doFill) { beginPath(); roundedRect(x, y, w, h, r); fillColor(fillC.r, fillC.g, fillC.b, 255); fill(); }
+        beginPath(); roundedRect(x, y, w, h, r); strokeColor(inkC.r, inkC.g, inkC.b, 225); strokeWidth(sw); stroke();
+        beginPath(); roundedRect(x + 0.8f, y + 0.6f, w - 1.2f, h - 1.0f, r); strokeColor(inkC.r, inkC.g, inkC.b, 70); strokeWidth(0.9f); stroke();
     }
 
     void drawButton(const RectF& r, const char* label, bool active, const ThemePalette& th) {
-        if (active) {
-            beginPath();
-            roundedRect(r.x, r.y, r.w, r.h, 3.5f);
-            fillColor(th.accent.r, th.accent.g, th.accent.b, 58);
-            fill();
-        }
+        if (active) { beginPath(); roundedRect(r.x, r.y, r.w, r.h, 3.5f); fillColor(th.accent.r, th.accent.g, th.accent.b, 58); fill(); }
         drawSketchBox(r.x, r.y, r.w, r.h, 3.5f, th.panel, active ? th.accent : th.ink, active ? 1.9f : 1.3f, false);
         drawText(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, 1.32f, active ? th.ink : th.inkSoft, 0, active ? 1.5f : 1.2f);
     }
@@ -495,34 +358,49 @@ private:
     void drawToggle(const RectF& r, const char* label, bool on, const ThemePalette& th) {
         drawSketchBox(r.x, r.y, r.w, r.h, 9.f, th.bg, on ? th.accent : th.ink, 1.5f, true);
         const float ky = on ? (r.y + 10.f) : (r.y + r.h - 10.f);
-        beginPath();
-        circle(r.x + r.w * 0.5f, ky, 6.5f);
-        fillColor(on ? th.accent.r : th.inkSoft.r, on ? th.accent.g : th.inkSoft.g, on ? th.accent.b : th.inkSoft.b, 255);
-        fill();
+        beginPath(); circle(r.x + r.w * 0.5f, ky, 6.5f);
+        fillColor(on ? th.accent.r : th.inkSoft.r, on ? th.accent.g : th.inkSoft.g, on ? th.accent.b : th.inkSoft.b, 255); fill();
         drawText(label, r.x + r.w * 0.5f, r.y + r.h + 24.f, 1.15f, on ? th.ink : th.inkSoft, 0, 1.2f);
     }
 
     void drawKnob(float cx, float cy, float r, float norm, const char* label, bool showShruti, const ThemePalette& th) {
-        // Outer sketch ring
-        beginPath();
-        circle(cx, cy, r);
-        fillColor(th.bg.r, th.bg.g, th.bg.b, 255);
-        fill();
-        strokeColor(th.ink.r, th.ink.g, th.ink.b, 220);
-        strokeWidth(1.6f);
-        stroke();
+        beginPath(); circle(cx, cy, r);
+        fillColor(th.bg.r, th.bg.g, th.bg.b, 255); fill();
+        strokeColor(th.ink.r, th.ink.g, th.ink.b, 220); strokeWidth(1.6f); stroke();
 
-        // Value arc (225 deg to -45 deg -> 135 deg to 405 deg in screen coords)
-        const float startA = 135.f * kPi / 180.f;
-        const float sweepA = 270.f * kPi / 180.f;
-        const float endA   = startA + sweepA * norm;
-
+        const float startA = 135.f * kPi / 180.f, endA = startA + (270.f * kPi / 180.f) * norm;
         beginPath();
         for (int s = 0; s <= 24; ++s) {
             const float a = startA + (endA - startA) * (static_cast<float>(s) / 24.f);
-            const float px = cx + std::cos(a) * (r + 4.f);
-            const float py = cy + std::sin(a) * (r + 4.f);
+            const float px = cx + std::cos(a) * (r + 4.f), py = cy + std::sin(a) * (r + 4.f);
             if (s == 0) moveTo(px, py); else lineTo(px, py);
         }
-        strokeColor(th.accent.r, th.accent.g, th.accent.b, 235);
-        s
+        strokeColor(th.accent.r, th.accent.g, th.accent.b, 235); strokeWidth(2.6f); stroke();
+
+        beginPath(); moveTo(cx, cy); lineTo(cx + std::cos(endA) * (r - 3.f), cy + std::sin(endA) * (r - 3.f));
+        strokeColor(th.ink.r, th.ink.g, th.ink.b, 240); strokeWidth(2.2f); stroke();
+        beginPath(); circle(cx, cy, 2.5f); fillColor(th.ink.r, th.ink.g, th.ink.b, 255); fill();
+
+        if (showShruti) {
+            const int sIdx = static_cast<int>(clampf(std::round(fParams[kParamShruti]), 0.f, 11.f));
+            drawText(kShrutiNames[sIdx], cx, cy + r + 13.f, 1.15f, th.accent, 0, 1.3f);
+            drawText(label, cx, cy + r + 27.f, 1.1f, th.inkSoft, 0, 1.1f);
+        } else {
+            drawText(label, cx, cy + r + 22.f, 1.15f, th.ink, 0, 1.15f);
+        }
+    }
+
+    void drawFormantCurve(float x, float y, float w, float h, bool isReed, const ThemePalette& th) {
+        drawSketchBox(x, y, w, h, 3.f, th.bg, th.inkSoft, 1.2f, true);
+        const float res = fParams[kParamResonance], warm = fParams[kParamWarmth];
+        const float p1 = isReed ? 0.34f : 0.25f, p2 = isReed ? 0.68f : 0.56f;
+        beginPath();
+        for (int i = 0; i <= 28; ++i) {
+            const float t = static_cast<float>(i) / 28.f;
+            const float g1 = std::exp(-((t - p1) * (t - p1)) / 0.018f) * (0.35f + res * 0.45f);
+            const float g2 = std::exp(-((t - p2) * (t - p2)) / 0.022f) * (isReed ? (0.4f + res * 0.45f) : (0.18f + res * 0.25f));
+            const float amp = clampf((0.18f + g1 + g2) * (1.f - t * (0.25f + warm * 0.45f)), 0.05f, 0.94f);
+            const float px = x + 3.f + t * (w - 6.f), py = y + h - 4.f - amp * (h - 8.f);
+            if (i == 0) moveTo(px, py); else lineTo(px, py);
+        }
+        strokeColor(th.accent.r, th.accent.g, th.acce
