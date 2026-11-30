@@ -17,3 +17,11 @@ dpf_add_plugin(N6_NAADHAM
 
 target_include_directories(N6_NAADHAM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(N6_NAADHAM PUBLIC NOMINMAX)
+
+if(MINGW)
+  target_link_libraries(N6_NAADHAM PUBLIC
+    -static-libgcc
+    -static-libstdc++
+    -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
+  )
+endif()
