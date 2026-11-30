@@ -252,7 +252,6 @@ public:
     }
 
     void noteOn(int note, float vel) {
-        // Push note to mono stack (last-note priority)
         for (int i = 0; i < noteCount; ++i) {
             if (heldNotes[i] == note) {
                 for (int j = i; j < noteCount - 1; ++j) heldNotes[j] = heldNotes[j + 1];
@@ -276,7 +275,6 @@ public:
             scoopEnv = 1.0f;
             vibDelayEnv = 0.0f;
         } else {
-            // Smooth legato transition with subtle breath articulation
             chiffEnv = clampf(chiffEnv + 0.22f, 0.f, 1.f);
             scoopEnv = 0.25f;
         }
@@ -323,7 +321,6 @@ public:
         const float scoopDecay = std::exp(-1.f / (sr * (0.045f + jaaru * 0.09f)));
         const float vibDelayCoeff = 1.f - std::exp(-1.f / (sr * 0.28f));
 
-        // Update dynamic filter once per block for ultra-low CPU
         const float exprTarget = clampf(0.20f + (pressure * 0.45f + modWheel * 0.55f) * (0.55f + velocity * 0.45f), 0.05f, 1.25f);
         const float lpfMin = sp.isReed ? 750.f : 900.f;
         const float lpfMax = sp.isReed ? 6800.f : 5600.f;
@@ -331,17 +328,15 @@ public:
         const float cutoff = clampf((lpfMin + (lpfMax - lpfMin) * clampf(exprTarget * sp.baseBrightness + overblow * 0.4f, 0.f, 1.f)) * warmFactor, 320.f, sr * 0.42f);
         dynLpf.setLowPass(sr, cutoff, sp.isReed ? 1.05f : 0.78f);
 
-        // Ottu drone lowpass
         ottuLpf.setLowPass(sr, 1150.f + (1.f - warmth) * 900.f, 0.9f);
-        const float ottuRootHz = midiToHz(static_cast<float>(48 + shruti)); // C3..B3
+        const float ottuRootHz = midiToHz(static_cast<float>(48 + shruti));
         const float ottuInc1 = static_cast<float>(ottuRootHz / sr);
-        const float ottuInc2 = static_cast<float>((ottuRootHz * 1.4983f) / sr); // Pa (Fifth)
-        const float ottuInc3 = static_cast<float>((ottuRootHz * 2.0f) / sr);    // Upper Sa
+        const float ottuInc2 = static_cast<float>((ottuRootHz * 1.4983f) / sr);
+        const float ottuInc3 = static_cast<float>((ottuRootHz * 2.0f) / sr);
 
         float blockPeak = 0.f;
 
         for (uint32_t i = 0; i < frames; ++i) {
-            // Smooth expression & envelope
             smoothExpr += (exprTarget - smoothExpr) * 0.003f;
             const float targetEnv = gate ? 1.0f : 0.0f;
             env += (targetEnv - env) * (gate ? atkCoeff : relCoeff);
@@ -350,25 +345,20 @@ public:
             float sig = 0.f;
 
             if (env > 1e-5f) {
-                // Legato Pitch Glide
                 currentPitch += (targetPitch - currentPitch) * glideCoeff;
 
-                // Jaaru (Carnatic Pitch Scoop on attack)
                 scoopEnv *= scoopDecay;
                 const float jaaruSemis = -jaaru * (sp.isReed ? 1.45f : 1.15f) * scoopEnv;
 
-                // Kampita (Carnatic expressive vibrato with delayed onset)
                 vibDelayEnv += (1.0f - vibDelayEnv) * vibDelayCoeff;
                 const float vibHz = sp.isReed ? (5.4f + kampita * 1.4f) : (4.6f + kampita * 1.2f);
                 vibPhase += vibHz / sr;
                 if (vibPhase >= 1.0) vibPhase -= 1.0;
 
-                // Asymmetric Carnatic inflection wave
                 const float rawVib = std::sin(static_cast<float>(vibPhase * kTwoPi));
                 const float carnaticVib = rawVib + 0.18f * (rawVib * rawVib - 0.5f);
                 const float vibDepthSemis = kampita * (0.06f + 0.42f * modWheel) * vibDelayEnv;
 
-                // Natural organic micro-drift (human breath imperfection)
                 driftPhase += 1.37 / sr;
                 if (driftPhase >= 1.0) driftPhase -= 1.0;
                 const float microDrift = std::sin(static_cast<float>(driftPhase * kTwoPi)) * 0.025f;
@@ -380,80 +370,65 @@ public:
                 phase += phaseInc;
                 if (phase >= 1.0) phase -= 1.0;
 
-                // White noise generator (xorshift32)
                 const float noise = nextNoise();
                 const float filtNoise = noiseBpf.process(noise);
                 chiffEnv *= chiffDecay;
 
                 if (!sp.isReed) {
-                    // === AIR-JET FLUTE PHYSICAL MODEL (Venu / Bansuri / Folk) ===
                     const float p = static_cast<float>(phase * kTwoPi);
                     const float h1 = std::sin(p);
                     const float h2 = std::sin(2.f * p + 0.15f);
                     const float h3 = std::sin(3.f * p);
                     const float h4 = std::sin(4.f * p);
 
-                    // Overblow & breath pressure drive upper harmonics
                     const float ob = clampf(overblow * 0.75f + (smoothExpr - 0.5f) * 0.45f, 0.f, 1.2f);
                     const float h2Amt = (instIdx == 1 ? 0.22f : 0.38f) + ob * 0.42f;
                     const float h3Amt = (instIdx == 1 ? 0.08f : 0.18f) + ob * 0.24f;
                     const float h4Amt = (instIdx == 2 ? 0.10f : 0.05f) + ob * 0.10f;
 
                     float tone = h1 + h2 * h2Amt + h3 * h3Amt + h4 * h4Amt;
-                    // Subtle air-jet soft saturation (cubic nonlinearity)
                     tone = std::tanh(tone * (0.75f + ob * 0.45f));
 
-                    // Dual Breath Layer: Attack Chiff + Sustain Air
                     const float attackChiff = filtNoise * chiffEnv * (0.25f + chiffBuzz * 0.95f);
                     const float sustainAir  = filtNoise * (0.04f + chiffBuzz * (instIdx == 1 ? 0.22f : 0.14f)) * smoothExpr;
 
-                    // Amplitude micro-tremolo linked with kampita
                     const float ampVib = 1.0f + rawVib * kampita * 0.08f * vibDelayEnv;
                     sig = (tone * 0.65f + attackChiff + sustainAir) * env * smoothExpr * ampVib;
                 } else {
-                    // === CONICAL DOUBLE-REED MODEL (Bari / Timiri / Shehnai) ===
                     const float t = static_cast<float>(phase);
                     const float dt = static_cast<float>(phaseInc);
 
-                    // Band-limited PolyBLEP Sawtooth
                     float saw = 2.f * t - 1.f;
                     saw -= polyBlep(t, dt);
 
-                    // Asymmetric Pulse for Double-Reed cavity harmonic bite
                     const float pw = (instIdx == 5) ? 0.34f : 0.26f;
                     float t2 = t + pw;
                     if (t2 >= 1.f) t2 -= 1.f;
                     float saw2 = 2.f * t2 - 1.f - polyBlep(t2, dt);
                     float pulse = saw - saw2;
 
-                    // Combine Conical Saw + Reed Pulse
                     float rawReed = saw * 0.58f + pulse * 0.52f;
 
-                    // Asymmetric Seevali (Double-Reed) Waveshaper
                     const float drive = 1.15f + overblow * 1.45f + chiffBuzz * 0.95f + smoothExpr * 0.65f;
                     const float bias  = 0.18f + chiffBuzz * 0.14f;
                     float reedTone = std::tanh(rawReed * drive + bias) - std::tanh(bias);
 
-                    // Subtle reed buzz roughness + attack pop
                     const float reedBuzz = filtNoise * (0.04f + chiffBuzz * 0.16f + chiffEnv * 0.35f);
                     const float ampVib = 1.0f + rawVib * kampita * 0.06f * vibDelayEnv;
                     sig = (reedTone * 0.52f + reedBuzz) * env * smoothExpr * ampVib;
                 }
 
-                // Dynamic Tone LPF + 3-Band Wood Body / Anasu Formant Resonators
                 sig = dynLpf.process(sig);
                 sig = f1.process(sig);
                 sig = f2.process(sig);
                 sig = f3.process(sig);
 
-                // Gentle DC Blocker
                 const float dcOut = sig - dcPrevX + 0.995f * dcPrevY;
                 dcPrevX = sig;
                 dcPrevY = dcOut;
                 sig = dcOut;
             }
 
-            // Built-in Traditional OTTU Drone (Sa + Pa + Upper Sa)
             float ottuSig = 0.f;
             if (ottuOn) {
                 ottuPhase1 += ottuInc1; if (ottuPhase1 >= 1.0) ottuPhase1 -= 1.0;
@@ -468,15 +443,82 @@ public:
 
             const float combined = (sig + ottuSig) * (0.25f + masterMix * 0.95f);
 
-            // Stereo Temple Hall Space
             float oL = 0.f, oR = 0.f;
             reverb.process(combined, hall, oL, oR);
 
-            // Soft Safety Limiter
             oL = std::tanh(oL * 0.95f);
             oR = std::tanh(oR * 0.95f);
 
             outL[i] = oL;
             outR[i] = oR;
 
-            const float a = std::fabs(oL) > std
+            const float a = std::fabs(oL) > std::fabs(oR) ? std::fabs(oL) : std::fabs(oR);
+            if (a > blockPeak) blockPeak = a;
+        }
+
+        return clampf(blockPeak, 0.f, 1.f);
+    }
+
+private:
+    static inline float polyBlep(float t, float dt) {
+        if (t < dt) {
+            t /= dt;
+            return t + t - t * t - 1.f;
+        } else if (t > 1.f - dt) {
+            t = (t - 1.f) / dt;
+            return t * t + t + t + 1.f;
+        }
+        return 0.f;
+    }
+
+    inline float nextNoise() {
+        uint32_t x = rngState;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        rngState = x;
+        return (static_cast<float>(x & 0xFFFFu) / 32768.f) - 1.f;
+    }
+
+    void updateFormants(bool force) {
+        if (!force && !formantsDirty) return;
+        formantsDirty = false;
+        const InstrumentSpec& sp = kSpecs[instIdx];
+        const float resScale = 0.35f + resonance * 1.05f;
+        const float shift    = 1.12f - warmth * 0.24f;
+
+        f1.setPeak(sr, sp.formant1Hz * shift, sp.formant1Q, sp.formant1Db * resScale);
+        f2.setPeak(sr, sp.formant2Hz * shift, sp.formant2Q, sp.formant2Db * resScale);
+        f3.setPeak(sr, sp.formant3Hz * shift, sp.formant3Q, sp.formant3Db * resScale);
+        noiseBpf.setBandPass(sr, sp.noiseFreqHz * shift, sp.noiseQ);
+    }
+
+    float sr = 44100.f;
+    int   instIdx = 3;
+    float pressure = 0.72f, chiffBuzz = 0.45f, overblow = 0.35f;
+    float jaaru = 0.42f, kampita = 0.38f, glide = 0.28f;
+    bool  legato = true;
+    float resonance = 0.65f, warmth = 0.50f;
+    bool  ottuOn = false;
+    int   shruti = 0;
+    float hall = 0.38f, masterMix = 0.80f, modWheel = 0.85f;
+    bool  formantsDirty = true;
+
+    double phase = 0.0, subPhase = 0.0, vibPhase = 0.0, driftPhase = 0.0;
+    double ottuPhase1 = 0.0, ottuPhase2 = 0.0, ottuPhase3 = 0.0;
+    float  env = 0.f, chiffEnv = 0.f, scoopEnv = 0.f, vibDelayEnv = 0.f;
+    float  currentPitch = 62.f, targetPitch = 62.f, velocity = 0.8f;
+    float  pitchBendSemis = 0.f, smoothExpr = 0.85f;
+    int    heldNotes[16] = {0};
+    int    noteCount = 0;
+    bool   gate = false;
+    uint32_t rngState = 0x12345678u;
+
+    Biquad f1, f2, f3, dynLpf, noiseBpf, ottuLpf;
+    float  dcPrevX = 0.f, dcPrevY = 0.f;
+    TempleReverb reverb;
+};
+
+} // namespace NaadhamCore
+
+#endif
